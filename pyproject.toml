@@ -8,7 +8,7 @@ dependencies = [
     "jupyterlab>=4.0.0",
     "jupytext>=1.15.2",
     # What the daily search job itself needs
-    "esmporium",
+    "esmporium[headers,calendars]",
     "pandas>=2.2.0",  # pin based on minimum supported python version
     "python-dotenv>=1.0.0",
 ]
@@ -39,7 +39,7 @@ dev = [
 package = true
 
 [tool.uv.sources]
-esmporium = { git = "https://github.com/esmporium/esmporium.git", rev = "7d03cac77cfb8ea589e515b313f7560b773ff6ad" }
+esmporium = { git = "https://github.com/esmporium/esmporium.git", rev = "115123ea4319454fe312b88c3361b6488441b7f2" }
 
 [tool.pytest.ini_options]
 addopts = [

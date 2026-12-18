@@ -1016,6 +1016,74 @@ Two consequences worth knowing:
   name, for the same reason: if esmporium ever changes it, we find out from a test
   rather than from a ~98 GB re-download.
 
+## Bulk download for the ECS, TCR and TCRE use cases
+
+`scripts/download-use-cases.py`, on the `use-case-download` branch only. A one-off
+bulk download, separate from everything above: no tracking, no email, its own
+database and data root. It points at the head of esmporium's 15b-18c stack (PR #104),
+so the daily job's own code (`src/local`, `drive-daily.py`, `data-node-health.py`)
+does **not** import on this branch. Run the daily job from `main`.
+
+What it asks for (CMIP5, 6 and 7; monthly; every model and variant that qualifies,
+grouped by project, model and variant; newest non-retracted version):
+
+| use case | data | from the control |
+|---|---|---|
+| `ecs` | `tas rsdt rlut rsut`, abrupt-4xCO2 (optionally -2xCO2, -0p5xCO2), each run at least 150 years from its branch, the four variables over the same years | the 150 years from the branch point |
+| `tcr` | `tas`, 1pctCO2, at least 80 years from its branch | the 80 years from the branch point |
+| `tcre-flat10` | `tas`, esm-flat10 | the whole run |
+| `tcre-1pct` | `tas fgco2 nbp`, 1pctCO2 | the whole run |
+
+Cell areas and land/sea fractions (`areacella`+`sftlf` with atmosphere and land
+variables, `areacello`+`sftof` with ocean) are downloaded where published, never
+required. Downloads are whole datasets: a 1000-year piControl is fetched in full.
+
+### On the server
+
+```sh
+git clone https://github.com/esmporium/CMIP-Output-Tracking.git && cd CMIP-Output-Tracking
+git switch use-case-download
+curl -LsSf https://astral.sh/uv/install.sh | sh   # if uv is not installed
+uv sync
+
+df -h                       # find the big attached volume, e.g. /data
+DATA=/data/cmip             # put the database AND the files on that volume
+
+tmux new -s cmip            # so the run survives logging out (detach: ctrl-b d)
+uv run python scripts/download-use-cases.py all --db $DATA/use-cases.sqlite --root $DATA/files
+```
+
+`all` is `search`, `resolve`, then `download`. To look at the size before
+committing to it, run the stages one at a time and stop after `plan`:
+
+```sh
+uv run python scripts/download-use-cases.py search  --db $DATA/use-cases.sqlite
+uv run python scripts/download-use-cases.py resolve --db $DATA/use-cases.sqlite
+uv run python scripts/download-use-cases.py plan    --db $DATA/use-cases.sqlite --root $DATA/files
+uv run python scripts/download-use-cases.py download --db $DATA/use-cases.sqlite --root $DATA/files
+```
+
+Every stage can be re-run after a crash, a reboot or a Ctrl-C: the download skips
+files already on disk, and `resolve` only looks up what the solve still says is
+missing. `--use-case tcr` (repeatable) narrows to some use cases, and `--model
+ACCESS-CM2` to one model (a cheap smoke test, stored under its own requirement names).
+
+### Watching it
+
+- `tail -f $DATA/use-cases.log`: every stage, every resolve round, every download
+  summary.
+- `$DATA/use-cases-reports/<use case>-<round>.txt`: esmporium's full explanation of
+  every group after each resolve round (`-final.txt` is the last). This says why a
+  model was left out.
+- `uv run python scripts/download-use-cases.py health --db $DATA/use-cases.sqlite
+  [--days 1]`: search indexes, header reads and data nodes (calls, success,
+  latency and throughput), plus the download queue by status.
+
+The nodes are learnt from as it goes. Every search, header read and download attempt
+is recorded, and each stage ranks the indexes and nodes by those records just before
+it runs. The download re-reads them every few minutes. So a node that did badly
+in the search is already ranked down when the download starts.
+
 ## Development
 
 Install and run instructions are the same as the above. The test dependencies
